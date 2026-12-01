@@ -5,9 +5,11 @@ public enum IconChoice: Equatable, Sendable {
     case symbol(String)
     /// The image Barback keeps a copy of (see `StatusIcon` in the app).
     case image
+    /// Barback's own cocktail shaker, drawn by `StatusIcon`.
+    case shaker
 
     /// The dot Barback starts with.
-    public static let standard = IconChoice.symbol("circle.fill")
+    public static let standard = IconChoice.shaker
 
     // In user defaults: "image", or "symbol:<name>".
     public init(storage: String?) {
@@ -17,6 +19,8 @@ public enum IconChoice: Equatable, Sendable {
         }
         if storage == "image" {
             self = .image
+        } else if storage == "shaker" {
+            self = .shaker
         } else if storage.hasPrefix("symbol:"), storage.count > 7 {
             self = .symbol(String(storage.dropFirst(7)))
         } else {
@@ -28,6 +32,7 @@ public enum IconChoice: Equatable, Sendable {
         switch self {
         case .symbol(let name): "symbol:\(name)"
         case .image: "image"
+        case .shaker: "shaker"
         }
     }
 }

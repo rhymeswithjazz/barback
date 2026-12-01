@@ -116,10 +116,12 @@ final class IconTests: XCTestCase {
     func testChoiceRoundTripsThroughStorage() {
         XCTAssertEqual(IconChoice(storage: nil), .standard)
         XCTAssertEqual(IconChoice(storage: "image"), .image)
+        XCTAssertEqual(IconChoice(storage: "shaker"), .shaker)
+        XCTAssertEqual(IconChoice.standard, .shaker)
         XCTAssertEqual(IconChoice(storage: "symbol:star.fill"), .symbol("star.fill"))
         XCTAssertEqual(IconChoice(storage: "symbol:"), .standard)
         XCTAssertEqual(IconChoice(storage: "nonsense"), .standard)
-        for choice in [IconChoice.image, .symbol("chevron.left"), .standard] {
+        for choice in [IconChoice.image, .symbol("chevron.left"), .symbol("circle.fill"), .standard] {
             XCTAssertEqual(IconChoice(storage: choice.storage), choice)
         }
     }

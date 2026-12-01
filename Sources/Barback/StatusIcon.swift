@@ -26,6 +26,8 @@ enum StatusIcon {
     private static let imageHeight: CGFloat = 16
     private static let maxImageWidth: CGFloat = 44
     private static let dimmedAlpha: CGFloat = 0.45
+    /// The shaker is drawn this many points square; the SVG is 22 and has a little margin.
+    private static let shakerSize: CGFloat = 18
     private static var cache: (choice: IconChoice, revision: Int, images: Images)?
 
     static func symbolExists(_ name: String) -> Bool {
@@ -36,7 +38,7 @@ enum StatusIcon {
     /// unreadable, fall back to the dot.
     static func images(for choice: IconChoice, revision: Int = 0) -> Images {
         if let cache, cache.choice == choice, cache.revision == revision { return cache.images }
-        let images = make(choice) ?? make(.standard) ?? Images(closed: NSImage(), open: NSImage())
+        let images = make(choice) ?? make(.symbol("circle.fill")) ?? Images(closed: NSImage(), open: NSImage())
         cache = (choice, revision, images)
         return images
     }
@@ -52,6 +54,9 @@ enum StatusIcon {
             }
             // Both drawn the same way, so the icon does not shift as it dims.
             return pair(from: closed, size: closed.size)
+        case .shaker:
+            guard let image = NSImage(data: Data(shakerSVG.utf8)), image.isValid else { return nil }
+            return pair(from: image, size: NSSize(width: shakerSize, height: shakerSize))
         case .image:
             guard let url = customImageURL, let image = NSImage(contentsOf: url), image.isValid,
                   image.size.width > 0, image.size.height > 0 else { return nil }
@@ -179,3 +184,22 @@ enum StatusIcon {
 private extension Comparable {
     func clamped(to range: ClosedRange<Self>) -> Self { min(max(self, range.lowerBound), range.upperBound) }
 }
+
+/// Barback's cocktail shaker: black on transparent, so only its shape is drawn in the menu bar.
+private let shakerSVG = """
+<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 22 22" fill="none">
+  <title>Cocktail shaker</title>
+  <desc>A larger black cocktail shaker tilted 35 degrees, with two parallel motion arcs at the upper left and lower right. Transparent background.</desc>
+  <g fill="#000" transform="translate(11.2 11) rotate(35) scale(1.18)">
+    <rect x="-2.05" y="-9.1" width="4.1" height="2.7" rx=".85"/>
+    <path d="M-2.7-5.8H2.7L4.2-2.9H-4.2Z" stroke="#000" stroke-width=".4" stroke-linejoin="round"/>
+    <path d="M-4.15-1.65H4.15L2.95 8.05Q2.85 9 1.9 9H-1.9Q-2.85 9-2.95 8.05Z"/>
+  </g>
+  <g stroke="#000" stroke-width="1.3" stroke-linecap="round">
+    <path d="M1.1212 6.3935A10.9 10.9 0 0 1 6.3935 1.1212"/>
+    <path d="M3.0698 7.3021A8.75 8.75 0 0 1 7.3021 3.0698"/>
+    <path d="M20.8788 15.6065A10.9 10.9 0 0 1 15.6065 20.8788"/>
+    <path d="M18.9302 14.6979A8.75 8.75 0 0 1 14.6979 18.9302"/>
+  </g>
+</svg>
+"""

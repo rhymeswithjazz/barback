@@ -170,6 +170,14 @@ private struct IconPicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
+                IconCell(isSelected: settings.icon == .shaker, title: "Shaker") {
+                    settings.icon = .shaker
+                    symbolName = ""
+                } label: {
+                    if let shaker = StatusIcon.images(for: .shaker).closed.copy() as? NSImage {
+                        Image(nsImage: shaker).renderingMode(.template).resizable().frame(width: 18, height: 18)
+                    }
+                }
                 ForEach(IconCatalog.curated, id: \.symbol) { entry in
                     IconCell(isSelected: settings.icon == .symbol(entry.symbol), title: entry.title) {
                         settings.icon = .symbol(entry.symbol)
