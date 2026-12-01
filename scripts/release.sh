@@ -18,8 +18,9 @@
 #   dist/Barback.app             the app
 #   dist/Barback-<version>.dmg   the download
 #   updates/                     everything to upload: the DMGs and appcast.xml
-#   a GitHub release v<version>  with the DMG, when GITHUB_REPO is set; then only
-#                                updates/appcast.xml is uploaded
+#   a GitHub release v<version>  with the DMG and appcast.xml, when GITHUB_REPO is set;
+#                                the app's update feed is the latest release's appcast.xml,
+#                                so nothing is uploaded anywhere else
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -27,6 +28,13 @@ source scripts/release.conf
 # For a test run or a build machine: a file holding the private update key, instead of the keychain.
 SPARKLE_KEY_FILE="${SPARKLE_KEY_FILE:-}"
 GITHUB_REPO="${GITHUB_REPO:-}"
+# Where the app looks for updates: the appcast.xml attached to the latest GitHub release, or
+# on the website when there is no GITHUB_REPO.
+if [[ -n $GITHUB_REPO ]]; then
+    FEED_URL="https://github.com/$GITHUB_REPO/releases/latest/download/appcast.xml"
+else
+    FEED_URL="$SITE_URL/appcast.xml"
+fi
 
 say() { printf '\n==> %s\n' "$*"; }
 die() { printf 'release: %s\n' "$*" >&2; exit 1; }
@@ -109,7 +117,7 @@ ditto "$SPARKLE/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework" "$APP/
 
 # Barback has an updater only when the app says where the feed is and which key to trust.
 if [[ -n $SPARKLE_PUBLIC_KEY ]]; then
-    plist "Add :SUFeedURL string $SITE_URL/appcast.xml" "$APP/Contents/Info.plist"
+    plist "Add :SUFeedURL string $FEED_URL" "$APP/Contents/Info.plist"
     plist "Add :SUPublicEDKey string $SPARKLE_PUBLIC_KEY" "$APP/Contents/Info.plist"
 fi
 
@@ -214,14 +222,15 @@ if [[ -n $GITHUB_REPO ]]; then
         gh release view "v$v" --repo "$GITHUB_REPO" --json assets -q '.assets[].name' 2>/dev/null | grep -qxF "$name" || continue
         sed -i '' "s#url=\"$SITE_URL/$name\"#url=\"https://github.com/$GITHUB_REPO/releases/download/v$v/$name\"#" updates/appcast.xml
     done
+    # The feed is an asset of each release; /releases/latest/download/ serves the newest one's.
+    gh release upload "v$VERSION" updates/appcast.xml --repo "$GITHUB_REPO" --clobber
 fi
 
 say "Done: $APP_NAME $VERSION ($BUILD)"
 if [[ -n $GITHUB_REPO ]]; then
     cat <<NOTE
-Published https://github.com/$GITHUB_REPO/releases/tag/v$VERSION
-Upload to $SITE_URL/ :
-    updates/appcast.xml   (the moment it is up, every Barback offers the update)
+Published https://github.com/$GITHUB_REPO/releases/tag/v$VERSION, with the DMG and appcast.xml.
+The feed ($FEED_URL) is live now: every Barback offers the update.
 NOTE
 else
     cat <<NOTE
