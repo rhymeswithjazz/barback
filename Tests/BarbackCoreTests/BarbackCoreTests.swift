@@ -296,3 +296,41 @@ final class GlyphCropTests: XCTestCase {
         XCTAssertNil(GlyphCrop.pixelRect(slot: .zero, window: window, scale: 2))
     }
 }
+
+final class AccessClientsTests: XCTestCase {
+    func testReadsBundleAndPathClients() throws {
+        let state: [String: Any] = ["clients": [
+            ["client": ["identityKey": "bundle:com.example.app", "displayName": "App"]],
+            ["client": ["identityKey": "path:/usr/local/bin/tool"]],
+            ["client": ["displayName": "No key"]],
+        ]]
+        let data = try PropertyListSerialization.data(fromPropertyList: state, format: .binary, options: 0)
+        XCTAssertEqual(AccessClients.ids(inState: data), ["com.example.app", "/usr/local/bin/tool"])
+    }
+
+    func testUnknownFormatHasNoClients() {
+        XCTAssertEqual(AccessClients.ids(inState: Data("nonsense".utf8)), [])
+    }
+
+    func testAppsHiddenBeforeAreNotPutBack() {
+        let change = AccessClients.hiding(["a", "b"], hidden: ["a"], ours: [])
+        XCTAssertEqual(change.hide, ["b"])
+        XCTAssertEqual(change.ours, ["b"])
+    }
+
+    func testOursAreHiddenAgainAfterMacOSDropsThem() {
+        let change = AccessClients.hiding(["new"], hidden: [], ours: ["ours"])
+        XCTAssertEqual(change.hide, ["new", "ours"])
+        XCTAssertEqual(change.ours, ["new", "ours"])
+    }
+}
+
+final class AddedEntryTests: XCTestCase {
+    func testAddedEntryIsOffAndCanBeSwitched() {
+        let list = AllowList.addingEntry(for: "b", to: AllowList.addingEntry(for: "a", to: []))
+        XCTAssertEqual(AllowList.entries(in: list), [.init(bundleID: "b", isAllowed: false), .init(bundleID: "a", isAllowed: false)])
+        let on = AllowList.setting(true, for: ["a"], in: list)
+        XCTAssertEqual(on.missing, [])
+        XCTAssertEqual(AllowList.entries(in: on.list).last?.isAllowed, true)
+    }
+}

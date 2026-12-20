@@ -28,7 +28,7 @@ swift scripts/make-icon.swift   # Resources/AppIcon.svg -> Resources/AppIcon.icn
 
 Two targets:
 
-- **`BarbackCore`**: pure, UI-free logic, the only tested code. Allow-list plist format (`AllowList`: only flips `isAllowed` on existing entries, never creates entries), position math for `TrailingItemPreferredPositions` (`PreferredPositions`, incl. `dotPlacement`), menu bar geometry, system item → preference key mapping (`SystemItems`), `MoveBudget`, `IconChoice`/`IconCatalog`, `DrawerBackground`, `DrawerIconStyle`/`GlyphCrop`, `Hotkey`, `IdleClock`. Put new decision logic here so it can be tested.
+- **`BarbackCore`**: pure, UI-free logic, the only tested code. Allow-list plist format (`AllowList`: only flips `isAllowed` on existing entries, creates one only for the access panel's item), position math for `TrailingItemPreferredPositions` (`PreferredPositions`, incl. `dotPlacement`), menu bar geometry, system item → preference key mapping (`SystemItems`), `MoveBudget`, `IconChoice`/`IconCatalog`, `DrawerBackground`, `DrawerIconStyle`/`GlyphCrop`, `Hotkey`, `IdleClock`, `AccessClients`. Put new decision logic here so it can be tested.
 - **`Barback`** (executable, AppKit + SwiftUI, `@MainActor`): `main.swift` sets up an accessory app; `BarbackController` is the hub (status item, ⌘-drag tracking, drop box, drawer, open/close state, idle auto-close, keeping the icon leftmost of shown items). It delegates to:
   - `MenuBarSwitches`: hiding. Writes Control Center's `trackedApplications` allow list and the per-item Menu Bar Controls keys via CFPreferences with the file's absolute path (not `UserDefaults(suiteName:)`), synchronizing before each read because `MenuBarAgent` writes concurrently.
   - `MenuBarPositions`: writes `com.apple.MenuBar` preferred positions so an item switched back on lands where it was dropped.
@@ -36,6 +36,7 @@ Two targets:
   - `MenuBarGlyphs`: captures items' menu bar glyphs with ScreenCaptureKit (Screen Recording, opt-in) for the drawer's single-color icons, cached as PNGs under Application Support.
   - `MenuBarLayoutObserver`: watches `MenuBarAgent`'s `AXLayoutChanged` and re-attaches when the process restarts.
   - `FileAccess`: Open-panel grants + security-scoped bookmarks for the two protected group-container plists (`FileAccess.restore()` must run before anything reads them).
+  - `AccessPanel`: opt-in, hides macOS 27.3's app access panel through a private setter in `libAccessibility`; the controller switches off the menu bar item macOS shows instead.
   - `BarbackStore`: persisted state of which apps are in the drawer vs hidden left of the icon.
   - UI: `DrawerPanel` (also `DropPanel`, `InsertionMarker`), `NoticePanel`, `SettingsWindow`, `WelcomeWindow`, `StatusIcon`, `HotkeyCenter` (Carbon hot key), `Updater` (Sparkle).
 

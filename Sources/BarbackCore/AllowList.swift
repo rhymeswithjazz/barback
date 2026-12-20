@@ -10,8 +10,9 @@ import Foundation
 ///       … ]
 ///
 /// MenuBarAgent creates every entry itself and matches items by `menuItemLocations`. An entry
-/// written from scratch is ignored and replaced, so only `isAllowed` of an existing entry is
-/// ever changed, and every other field is kept exactly as read.
+/// written from scratch for an app is ignored and replaced, so only `isAllowed` of an existing entry
+/// is ever changed, and every other field is kept exactly as read. `addingEntry` is for the one
+/// item MenuBarAgent never lists.
 public enum AllowList {
     public struct Entry: Equatable, Sendable {
         public let bundleID: String
@@ -47,6 +48,13 @@ public enum AllowList {
             changed = true
         }
         return (list, changed, missing)
+    }
+
+    /// `list` with a switched-off entry for `bundleID`, which must not have one yet.
+    public static func addingEntry(for bundleID: String, to list: [Any]) -> [Any] {
+        let key: [String: Any] = ["bundle": ["_0": bundleID]]
+        let entry: [String: Any] = ["isAllowed": false, "location": key, "menuItemLocations": [key]]
+        return [key, entry] + list
     }
 
     static func bundleID(ofKey key: Any) -> String? {

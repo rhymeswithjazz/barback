@@ -160,6 +160,15 @@ Items are dragged out of the drawer with Barback's own tracking, not a dragging 
 - **Closing on its own** (`IdleClock`, tested). While Barback is open a timer asks twice a second whether it is in use: an item is being dragged or opened, the pointer is in a menu bar or over the drawer, or a hidden item shows a menu or popover. Any use starts the wait again. The timer does not fire while one of Barback's own menus tracks the mouse, so a check that comes late counts as use too.
 - **Updates** (`Updater`). Sparkle, reading the feed named in `Info.plist`. `scripts/release.sh` puts the feed address and the public key there; a build without them (`swift run`, `--adhoc`) has no updater and makes no network connections.
 
+## The app access panel
+
+macOS 27.3 shows a panel listing the apps that use Accessibility ("Accessing keyboard and mouse"). `AccessPanel` hides it when the user turns that on in Settings. The method comes from [Disbar](https://github.com/stuible/disbar).
+
+- `com.apple.universalaccess` holds both lists: `DisplayInUseState` (a property list of the apps in the panel, read by `AccessClients`, tested) and `APIUsageLiveActivityHiddenClients` (the apps it is hidden for). `_AXAPIUsageSetLiveActivityHiddenForClient` in `/usr/lib/libAccessibility.dylib` changes the second. It is private; without it the setting is not shown.
+- Any app can read the file, but writing takes a grant, so Barback asks for it in an Open panel as for the other two, when the setting is turned on. Without the grant the setter still returns true and the calling process reads the new value back, while cfprefsd drops the write. Opening the file for writing tells the two apart. Measured on 27.3: with the file picked, the setter's writes were saved, and setting them back removed the key.
+- Barback reads the list every 5 seconds to hide apps that join it. It keeps the ones it hid in user defaults and shows those again when the setting is turned off or Barback quits; apps hidden before stay hidden.
+- When the panel is hidden, macOS adds a menu bar item instead, owned by `com.apple.accessibility.AXVisualSupportAgent`. Barback switches it off in the allow list. `MenuBarAgent` never lists it, not even after a restart, so Barback adds the entry. Unlike one written for an app (see [Hiding app items](#hiding-app-items)), it is honoured: measured on 27.3, the item went within a second and followed `isAllowed` both ways. `AXVisualSupportAgent`'s own `NSStatusItem VisibleCC Item-0` preference, which Disbar also sets, did nothing to an item already drawn. As Disbar found, switching it off before it is drawn does nothing: `MenuBarAgent` takes it away only when it sees the switch go off. So Barback waits until it is drawn, and if its switch is already off (after a crash, say) switches it on and off again, three times at most until it has been seen gone.
+
 ## UI notes
 
 - The drawer and notices are non-activating panels at the pop-up menu level: the frontmost app keeps focus, as with a menu. Their buttons accept the first click.

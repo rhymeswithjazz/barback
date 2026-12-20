@@ -90,6 +90,10 @@ final class BarbackController {
     private var fileAccessObserver: NSObjectProtocol?
     private var lastAgentRestart: Date?
     private let layoutObserver = MenuBarLayoutObserver()
+    private let accessPanel = AccessPanel()
+    private var isRemovingAccessIcon = false
+    /// Tries to remove the access panel's menu bar item since it was last seen gone.
+    private var accessIconTries = 0
     /// Waits for a burst of layout changes (one per menu bar window) to end.
     private var dotCheckWork: DispatchWorkItem?
     private var glyphWork: DispatchWorkItem?
@@ -106,6 +110,7 @@ final class BarbackController {
     /// makes for one again is allowed by default, which is not the user switching it on.
     private var lostEntries: Set<String> = []
     private let ownBundleID = Bundle.main.bundleIdentifier
+    private static let accessIconOffKey = "accessIconSwitchedOff"
     private static let dotAutosaveName = "com.rhymeswithjazz.barback.dot"
     /// The dot's key among MenuBarAgent's positions. It names an app by its bundle identifier,
     /// and a program outside a bundle (`swift run`) by its process name.
@@ -146,6 +151,7 @@ final class BarbackController {
             guard let self, self.isOpen else { return }
             self.startIdleTimer()
         }
+        settings.onHidesAccessPanelChange = { [weak self] in self?.applyAccessPanel() }
         HotkeyCenter.shared.onPress = { [weak self] in self?.toggle() }
         HotkeyCenter.shared.set(settings.hotkey)
 
@@ -167,6 +173,7 @@ final class BarbackController {
         // Quitting in the middle of moving the dot would leave it switched off.
         if let ownBundleID { MenuBarSwitches.set(true, for: [ownBundleID]) }
         hideStoredItems()
+        applyAccessPanel()
         layoutObserver.onChange = { [weak self] in
             self?.scheduleDotCheck()
             self?.captureGlyphs(after: 1.5)
@@ -185,6 +192,7 @@ final class BarbackController {
     /// Puts every item back in the menu bar. Called when Barback quits.
     func restoreAll() {
         endOpened(rehide: false)
+        showAccessPanel()
         MenuBarSwitches.set(true, for: isMovingDot ? store.all.union([ownBundleID].compactMap { $0 }) : store.all)
     }
 
@@ -411,7 +419,7 @@ final class BarbackController {
         switch store.section(of: bundleID) {
         case .drawer: opened?.bundleID != bundleID
         case .hidden: !isOpen
-        case nil: false
+        case nil: bundleID == AccessPanel.iconBundleID && accessPanel.isActive
         }
     }
 
@@ -468,6 +476,44 @@ final class BarbackController {
         MenuBarSwitches.set(true, for: [bundleID])
     }
 
+    // MARK: - The app access panel
+
+    private func applyAccessPanel() {
+        guard settings.hidesAccessPanel else { return showAccessPanel() }
+        accessPanel.start()
+        accessIconTries = 0
+        scheduleDotCheck()
+    }
+
+    private func showAccessPanel() {
+        accessPanel.stop()
+        guard UserDefaults.standard.bool(forKey: Self.accessIconOffKey) else { return }
+        UserDefaults.standard.removeObject(forKey: Self.accessIconOffKey)
+        if !store.contains(AccessPanel.iconBundleID) { MenuBarSwitches.set(true, for: [AccessPanel.iconBundleID]) }
+    }
+
+    /// Removes the menu bar item macOS shows in place of the panel. It can be drawn with its
+    /// switch already off; MenuBarAgent then takes it away only when it sees the switch go off.
+    private func removeAccessIcon() {
+        let icon: Set<String> = [AccessPanel.iconBundleID]
+        guard !isRemovingAccessIcon, accessIconTries < 3 else { return }
+        accessIconTries += 1
+        isRemovingAccessIcon = true
+        Task { [weak self] in
+            if MenuBarSwitches.isOn(AccessPanel.iconBundleID) == false {
+                MenuBarSwitches.set(true, for: icon)
+                try? await Task.sleep(for: .seconds(1.5))
+            }
+            guard let self else { return }
+            self.isRemovingAccessIcon = false
+            // Turned off during the wait.
+            guard self.accessPanel.isActive else { return }
+            MenuBarSwitches.listSwitchedOff(AccessPanel.iconBundleID)
+            if self.switchOff(icon) == .done { UserDefaults.standard.set(true, forKey: Self.accessIconOffKey) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.scheduleDotCheck() }
+        }
+    }
+
     // MARK: - Keeping the dot left of the items
 
     /// A new app's item shows up at the left end of the menu bar, left of the dot, where only
@@ -515,7 +561,16 @@ final class BarbackController {
             // - With its switch off, a login item (Weather's) was started again at login: it
             //   is switched off again.
             var lost: Set<String> = []
-            for bundleID in Set(items.map(\.bundleID)) where self.shouldBeHidden(bundleID) {
+            let accessIcon = AccessPanel.iconBundleID
+            let hidesAccessIcon = self.accessPanel.isActive && !self.store.contains(accessIcon)
+            if hidesAccessIcon {
+                if items.contains(where: { $0.bundleID == accessIcon }) {
+                    self.removeAccessIcon()
+                } else if !items.isEmpty, !self.isRemovingAccessIcon {
+                    self.accessIconTries = 0
+                }
+            }
+            for bundleID in Set(items.map(\.bundleID)) where self.store.contains(bundleID) && self.shouldBeHidden(bundleID) {
                 switch MenuBarSwitches.isOn(bundleID) {
                 case true? where self.lostEntries.contains(bundleID):
                     log("\(bundleID) is listed again; switching it off")
@@ -537,7 +592,7 @@ final class BarbackController {
             // Items Barback hides can still be drawn for a moment after they are switched off,
             // where the next one slides in. The store is read now: a drop may have hidden one
             // during the read.
-            let stored = self.store.all
+            let stored = self.store.all.union(hidesAccessIcon ? [accessIcon] : [])
             let shown = items.filter { !stored.contains($0.bundleID) }
             // When the items don't fit, macOS collapses the leftmost, the dot among them, behind
             // its « button. Their frames then repeat and overlap (seen on macOS 27.0.1): the

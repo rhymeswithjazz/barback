@@ -25,7 +25,7 @@ enum MenuBarSwitches {
 
     /// Whether the list can be read. The container is protected; Barback gets at this one file
     /// once the user picks it, and the folder stays closed.
-    static var hasAccess: Bool { FileAccess.canRead(.allowList) }
+    static var hasAccess: Bool { FileAccess.hasAccess(.allowList) }
 
     // MARK: System items with a switch of their own
 
@@ -172,6 +172,13 @@ enum MenuBarSwitches {
               var saved = UserDefaults.standard.dictionary(forKey: savedValuesKey) as? [String: Int] else { return }
         saved[key] = nil
         UserDefaults.standard.set(saved, forKey: savedValuesKey)
+    }
+
+    /// Adds a switched-off entry for an item MenuBarAgent draws but never lists.
+    static func listSwitchedOff(_ bundleID: String) {
+        guard !isListed(bundleID), let list = load() else { return }
+        store(AllowList.addingEntry(for: bundleID, to: list))
+        log("\(bundleID): added to the list, switched off")
     }
 
     /// Whether MenuBarAgent has an entry for the app, so it can be switched.

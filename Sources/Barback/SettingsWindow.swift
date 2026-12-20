@@ -90,6 +90,12 @@ private struct SettingsView: View {
                 ShortcutRecorder(settings: settings)
             }
             Divider()
+            if AccessPanel.isSupported {
+                SettingsSection(title: "App Access Panel") {
+                    AccessPanelToggle(settings: settings)
+                }
+                Divider()
+            }
             SettingsSection(title: "Behavior") {
                 Picker("Close when left unused", selection: $settings.autoCloseSeconds) {
                     ForEach(AutoClose.choices, id: \.self) { seconds in
@@ -152,6 +158,36 @@ private struct SettingsSection<Content: View>: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title).font(.headline)
             content
+        }
+    }
+}
+
+// MARK: - App access panel
+
+private struct AccessPanelToggle: View {
+    @ObservedObject var settings: AppSettings
+    @State private var hasFile = FileAccess.hasAccess(.accessPanel)
+
+    var body: some View {
+        Toggle("Hide the app access panel", isOn: Binding(
+            get: { settings.hidesAccessPanel && hasFile },
+            set: { isOn in isOn ? turnOn() : (settings.hidesAccessPanel = false) }
+        ))
+        Text("macOS shows this panel while apps use Accessibility, to control the keyboard and mouse for example. With it hidden, macOS won’t show you when a new app does.")
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func turnOn() {
+        guard !FileAccess.hasAccess(.accessPanel) else {
+            hasFile = true
+            settings.hidesAccessPanel = true
+            return
+        }
+        FileAccess.choose(.accessPanel) { granted in
+            hasFile = granted
+            settings.hidesAccessPanel = granted
         }
     }
 }

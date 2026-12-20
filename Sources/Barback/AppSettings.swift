@@ -14,6 +14,7 @@ final class AppSettings: ObservableObject {
         static let autoClose = "autoCloseSeconds"
         static let drawerBackground = "drawerBackground"
         static let drawerIconStyle = "drawerIconStyle"
+        static let hidesAccessPanel = "hidesAccessPanel"
     }
 
     private let defaults = UserDefaults.standard
@@ -70,6 +71,16 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    /// Whether macOS's app access panel is kept hidden.
+    @Published var hidesAccessPanel: Bool {
+        didSet {
+            guard hidesAccessPanel != oldValue else { return }
+            defaults.set(hidesAccessPanel, forKey: Key.hidesAccessPanel)
+            onHidesAccessPanelChange?()
+        }
+    }
+
+    var onHidesAccessPanelChange: (() -> Void)?
     var onIconChange: (() -> Void)?
     var onDrawerIconStyleChange: (() -> Void)?
     var onDrawerBackgroundChange: (() -> Void)?
@@ -82,6 +93,7 @@ final class AppSettings: ObservableObject {
         autoCloseSeconds = max(0, defaults.integer(forKey: Key.autoClose))
         drawerBackground = DrawerBackground(storage: defaults.string(forKey: Key.drawerBackground))
         drawerIconStyle = DrawerIconStyle(storage: defaults.string(forKey: Key.drawerIconStyle))
+        hidesAccessPanel = defaults.bool(forKey: Key.hidesAccessPanel)
     }
 
     /// A new image was chosen: it becomes the icon.

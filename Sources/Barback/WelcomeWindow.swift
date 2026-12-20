@@ -40,7 +40,7 @@ private struct WelcomeView: View {
     let onDone: () -> Void
 
     @State private var hasAccessibility = Permissions.hasAccessibility
-    @State private var hasFiles = Dictionary(uniqueKeysWithValues: ProtectedFile.allCases.map { ($0, Permissions.hasFile($0)) })
+    @State private var hasFiles = Dictionary(uniqueKeysWithValues: ProtectedFile.required.map { ($0, Permissions.hasFile($0)) })
     private let refresh = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -71,7 +71,7 @@ private struct WelcomeView: View {
                     actionTitle: "Open Settings…",
                     action: Permissions.requestAccessibility
                 )
-                ForEach(ProtectedFile.allCases, id: \.self) { file in
+                ForEach(ProtectedFile.required, id: \.self) { file in
                     PermissionRow(
                         title: file.title,
                         detail: file.detail,
@@ -94,7 +94,7 @@ private struct WelcomeView: View {
         .frame(width: 460)
         .onReceive(refresh) { _ in
             hasAccessibility = Permissions.hasAccessibility
-            for file in ProtectedFile.allCases { hasFiles[file] = Permissions.hasFile(file) }
+            for file in ProtectedFile.required { hasFiles[file] = Permissions.hasFile(file) }
         }
     }
 }

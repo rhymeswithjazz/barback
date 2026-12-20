@@ -34,6 +34,7 @@ Right-click the icon and choose **Settings…**, or open Barback again from Find
 - **Drawer icons.** Full Color (the default: each app's own icon) or Single Color: each item as it draws itself in the menu bar, in the drawer's text color. Single Color takes Screen Recording (see Requirements); without it, or for an item Barback hasn't seen in the menu bar yet, the drawer shows the app icon.
 - **Shortcut.** One key combination that opens and closes Barback from anywhere. It needs ⌘, ⌃ or ⌥, or a function key. There is none until you record one.
 - **Close when left unused.** Never (the default), or after 5 seconds to a minute. Barback stays open while the pointer is in the menu bar or the drawer, while a menu is open, and while you drag.
+- **Hide the app access panel.** Off by default. Hides the panel macOS 27.3 shows while apps use Accessibility ("Accessing keyboard and mouse"), and the menu bar item macOS puts in its place. macOS then won't show you when a new app starts doing that. Barback asks for one more file when you turn this on (`com.apple.universalaccess.plist`). Turning it off, or quitting Barback, brings the panel back.
 - **Open at login** and **Check for updates automatically.**
 
 ## What makes it different

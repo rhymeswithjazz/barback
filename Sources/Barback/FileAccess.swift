@@ -1,8 +1,9 @@
 import AppKit
 
-/// The two files Barback changes, each in another app's protected container: Control Center's
+/// The protected files Barback changes. Two are in other apps' containers: Control Center's
 /// "Allow in the Menu Bar" list, which hides items, and MenuBarAgent's positions, which place
-/// them and keep the dot at the left end.
+/// them and keep the dot at the left end. The third holds the apps whose access panel is hidden,
+/// and is asked for only when the user turns that on.
 ///
 /// Full Disk Access opens both, but a file the user picks in an Open panel is enough: macOS
 /// then lets Barback read and write that one file, through CFPreferences as well, and nothing
@@ -11,6 +12,10 @@ import AppKit
 enum ProtectedFile: CaseIterable {
     case allowList
     case positions
+    case accessPanel
+
+    /// The files Barback can't work without.
+    static let required: [ProtectedFile] = [.allowList, .positions]
 
     var url: URL {
         switch self {
@@ -18,6 +23,8 @@ enum ProtectedFile: CaseIterable {
             URL(fileURLWithPath: NSHomeDirectory() + "/Library/Group Containers/group.com.apple.controlcenter/Library/Preferences/group.com.apple.controlcenter.plist")
         case .positions:
             URL(fileURLWithPath: NSHomeDirectory() + "/Library/Group Containers/com.apple.MenuBar/Library/Preferences/com.apple.MenuBar.plist")
+        case .accessPanel:
+            URL(fileURLWithPath: NSHomeDirectory() + "/Library/Preferences/com.apple.universalaccess.plist")
         }
     }
 
@@ -26,6 +33,7 @@ enum ProtectedFile: CaseIterable {
         switch self {
         case .allowList: "Allow in the Menu Bar"
         case .positions: "Menu bar layout"
+        case .accessPanel: "App access panel"
         }
     }
 
@@ -35,6 +43,8 @@ enum ProtectedFile: CaseIterable {
             "To hide items, Barback uses macOS’s own “Allow in the Menu Bar” switches. Choose the file that holds them; Barback can open no other file there. Focus and the camera and microphone indicators stay visible."
         case .positions:
             "To keep the Barback icon at the left end and put items back where you drop them. Choose the file where macOS keeps the order of the menu bar."
+        case .accessPanel:
+            "To hide the app access panel. Choose the file where macOS keeps the apps it is hidden for."
         }
     }
 
@@ -42,8 +52,12 @@ enum ProtectedFile: CaseIterable {
         switch self {
         case .allowList: "allowListBookmark"
         case .positions: "positionsBookmark"
+        case .accessPanel: "accessPanelBookmark"
         }
     }
+
+    /// Any app can read the access panel's file; only writing it takes the grant.
+    fileprivate var openMode: Int32 { self == .accessPanel ? O_WRONLY : O_RDONLY }
 }
 
 extension Notification.Name {
@@ -53,9 +67,9 @@ extension Notification.Name {
 
 @MainActor
 enum FileAccess {
-    /// Whether Barback can open the file now: picked, or under Full Disk Access.
-    nonisolated static func canRead(_ file: ProtectedFile) -> Bool {
-        let descriptor = Darwin.open(file.url.path, O_RDONLY)
+    /// Whether Barback can use the file now: picked, or under Full Disk Access.
+    nonisolated static func hasAccess(_ file: ProtectedFile) -> Bool {
+        let descriptor = Darwin.open(file.url.path, file.openMode)
         guard descriptor >= 0 else { return false }
         close(descriptor)
         return true
@@ -64,7 +78,7 @@ enum FileAccess {
     /// Renews access to the files picked before, from their bookmarks. Call at launch,
     /// before reading either file.
     static func restore() {
-        for file in ProtectedFile.allCases where !canRead(file) {
+        for file in ProtectedFile.allCases where !hasAccess(file) {
             guard let data = UserDefaults.standard.data(forKey: file.bookmarkKey) else { continue }
             var isStale = false
             guard let url = try? URL(resolvingBookmarkData: data, options: [.withSecurityScope], relativeTo: nil, bookmarkDataIsStale: &isStale) else {
@@ -74,12 +88,12 @@ enum FileAccess {
             // Held for as long as Barback runs.
             _ = url.startAccessingSecurityScopedResource()
             if isStale { save(url, for: file) }
-            log("\(file.title): access renewed from its bookmark (\(canRead(file) ? "readable" : "still not readable"))")
+            log("\(file.title): access renewed from its bookmark (\(hasAccess(file) ? "usable" : "still not usable"))")
         }
     }
 
     /// Asks the user to pick the file in an Open panel that shows its folder and enables no
-    /// other file. Calls `completion` with whether Barback can read it afterwards.
+    /// other file. Calls `completion` with whether Barback can use it afterwards.
     static func choose(_ file: ProtectedFile, completion: ((Bool) -> Void)? = nil) {
         let panel = NSOpenPanel()
         let delegate = OnlyThisFile(file.url)
@@ -96,14 +110,14 @@ enum FileAccess {
             // The delegate is held until the panel is done with it.
             withExtendedLifetime(delegate) {}
             guard response == .OK, let url = panel.url else {
-                completion?(canRead(file))
+                completion?(hasAccess(file))
                 return
             }
             save(url, for: file)
-            log("\(file.title): picked, \(canRead(file) ? "readable" : "still not readable")")
+            log("\(file.title): picked, \(hasAccess(file) ? "usable" : "still not usable")")
             // Unlike Full Disk Access, this takes effect at once, without reopening Barback.
-            if canRead(file) { NotificationCenter.default.post(name: .protectedFileGranted, object: file) }
-            completion?(canRead(file))
+            if hasAccess(file) { NotificationCenter.default.post(name: .protectedFileGranted, object: file) }
+            completion?(hasAccess(file))
         }
     }
 
