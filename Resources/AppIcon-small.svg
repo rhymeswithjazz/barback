@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <title>Barback</title>
+  <!-- Optical size for Finder lists. Keep the glints and reflections a pixel wide. -->
+  <rect x="3" y="3" width="26" height="26" rx="6" fill="#051c36"/>
+  <circle cx="16" cy="16" r="10" fill="#ff5011"/>
+  <path fill="#fff1cb" d="M7.5 5 8 7l2 .5L8 8l-.5 2L7 8l-2-.5L7 7ZM25 20l.6 2.4 2.4.6-2.4.6L25 26l-.6-2.4L22 23l2.4-.6Z"/>
+  <g transform="translate(16 16) rotate(26)">
+    <path fill="#fff4d9" stroke="#041a32" stroke-width="1" stroke-linejoin="round"
+      d="M-2.6-12h5.2v3.8Q5-7 5-4l-2 15.5h-6L-5-4q0-3 2.4-4.2Z"/>
+    <path fill="#8fcce5" d="M-.7-11.5H2v3.7Q4-7 4.4-4L2.5 11H-1Z"/>
+    <path fill="#07203c" d="M.7-11.5H2v4H.7ZM1-7q2 .5 2 3L1.5 11H0Z"/>
+    <path fill="#061931" d="M-3-8.5h6v1.2h-6Zm-2.4 4h10.8v1.6H-5.4Z"/>
+  </g>
+</svg>

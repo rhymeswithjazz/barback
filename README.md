@@ -1,8 +1,10 @@
 <p align="center">
-  <img src="Resources/AppIcon.svg" width="128" height="128" alt="Barback app icon">
+  <img src="Resources/AppIcon.png" width="128" height="128" alt="Barback app icon">
 </p>
 
 # Barback
+
+[Download Barback for Mac](https://rhymeswithjazz.com/barback/) · [Release notes](https://github.com/rhymeswithjazz/barback/releases/latest)
 
 Barback tucks menu bar items away on macOS 27. Hold ⌘ and drag an item left of the Barback icon to hide it there, or onto the box that appears under the icon to put it in the drawer. Click the icon to bring the hidden items back and open the drawer; click an item there to use it.
 
@@ -82,7 +84,7 @@ scripts/release.sh --adhoc  # dist/Barback.app and a DMG, signed ad hoc, for thi
 
 Debug builds log to stderr with a `[Barback]` prefix. A build has no updater unless the release script gave it a feed and a key.
 
-The app icon is `Resources/AppIcon.svg`; `swift scripts/make-icon.swift` turns it into `Resources/AppIcon.icns`.
+The app icon uses `Resources/AppIcon.png` with a simplified `Resources/AppIcon-small.svg` at 16 and 32 pixels. Run `swift scripts/make-icon.swift` to regenerate `Resources/AppIcon.icns`.
 
 ## Releasing
 
@@ -96,8 +98,9 @@ Once:
    xcrun notarytool store-credentials barback-notary --apple-id <you> --team-id <TEAMID>
    ```
 3. **The update key**: `scripts/release.sh --make-update-key` makes it, keeps the private half in the keychain and prints the public half. Put that in `scripts/release.conf` as `SPARKLE_PUBLIC_KEY`, and keep a copy of the private half somewhere safe: without it, no update reaches anyone who already has Barback.
-4. **`GITHUB_REPO`** in `scripts/release.conf`: the public repository whose releases hold the DMGs and the update feed, with `gh` signed in. Every Barback looks for updates at `https://github.com/<repo>/releases/latest/download/appcast.xml`, so the repository has to stay put.
-5. **`SITE_URL`** in `scripts/release.conf`: only used when `GITHUB_REPO` is empty, when the DMGs and `appcast.xml` go on that website folder instead.
+4. **`GITHUB_REPO`** in `scripts/release.conf`: the public repository whose releases hold the DMGs and the update feed, with `gh` signed in. Keep `https://github.com/<repo>/releases/latest/download/appcast.xml` available for existing installs.
+5. **`SITE_URL`** in `scripts/release.conf`: the project page. When `GITHUB_REPO` is empty, upload the DMGs and `appcast.xml` to this folder manually.
+6. **`FEED_HOST`** selects the Sparkle URL embedded in new GitHub builds. Since 0.5.0 it is `site`. See [update checks](#update-checks).
 
 For each release:
 
@@ -105,9 +108,17 @@ For each release:
 2. Optionally write `release-notes/<version>.md`; the update window shows it.
 3. Commit and push; the release is tagged at that commit.
 4. Run `scripts/release.sh`. It checks the things above before it builds, and stops with what to do if one is missing. It publishes the GitHub release `v<version>` with the DMG and points the feed at it.
-5. Nothing to upload: the script attaches `appcast.xml` to the release, and the moment the release is out, every Barback offers the update.
+5. The script publishes `appcast.xml` with the DMG. The website picks up the new release on its next cache refresh.
 
 `updates/` is not in git. Keep it: the feed is built from the DMGs in it.
+
+### Update checks
+
+Barback 0.5.0 and later use [the website feed](https://rhymeswithjazz.com/barback/appcast.xml), as did builds before 0.3.1. Versions 0.3.1 and 0.4.0 use [the GitHub feed](https://github.com/rhymeswithjazz/barback/releases/latest/download/appcast.xml). The Vercel function in `rwj-gc` serves the same XML from GitHub, with a five-minute cache. The release script checks that both feeds match before building.
+
+Keep both endpoints live and use the same signing key. Changing `FEED_HOST` affects only future builds. If the website function breaks, restore it or serve the latest GitHub appcast at the same website path.
+
+After publishing, check that the [project page](https://rhymeswithjazz.com/barback/) offers the new DMG. Test updating from 0.4.0, then check again from the installed app. Verify the installed feed with `plutil -extract SUFeedURL raw /Applications/Barback.app/Contents/Info.plist`.
 
 ## Limits
 

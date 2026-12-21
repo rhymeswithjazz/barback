@@ -28,12 +28,14 @@ source scripts/release.conf
 # For a test run or a build machine: a file holding the private update key, instead of the keychain.
 SPARKLE_KEY_FILE="${SPARKLE_KEY_FILE:-}"
 GITHUB_REPO="${GITHUB_REPO:-}"
-# Where the app looks for updates: the appcast.xml attached to the latest GitHub release, or
-# on the website when there is no GITHUB_REPO.
+GITHUB_FEED="https://github.com/$GITHUB_REPO/releases/latest/download/appcast.xml"
+FEED_URL="$SITE_URL/appcast.xml"
 if [[ -n $GITHUB_REPO ]]; then
-    FEED_URL="https://github.com/$GITHUB_REPO/releases/latest/download/appcast.xml"
-else
-    FEED_URL="$SITE_URL/appcast.xml"
+    case "${FEED_HOST:-github}" in
+        github) FEED_URL="$GITHUB_FEED" ;;
+        site) ;;
+        *) echo "FEED_HOST must be github or site" >&2; exit 1 ;;
+    esac
 fi
 
 say() { printf '\n==> %s\n' "$*"; }
@@ -76,6 +78,17 @@ DMG=dist/$APP_NAME-$VERSION.dmg
 
 if [[ $MODE == release ]]; then
     say "Checking what a release needs"
+    if [[ -n $GITHUB_REPO && $FEED_URL != "$GITHUB_FEED" ]]; then
+        say "Checking that the site serves the current GitHub appcast"
+        feeds=$(mktemp -d)
+        trap 'rm -rf "$feeds"' EXIT
+        curl -fsSL --max-time 30 "$GITHUB_FEED" -o "$feeds/github.xml" &&
+            curl -fsSL --max-time 30 "$FEED_URL" -o "$feeds/site.xml" &&
+            cmp -s "$feeds/github.xml" "$feeds/site.xml" ||
+            die "$FEED_URL must serve the current GitHub appcast before shipping this feed URL."
+        rm -rf "$feeds"
+        trap - EXIT
+    fi
     IDENTITY=$(security find-identity -v -p codesigning | grep -F "$SIGN_IDENTITY" | head -1 | awk '{print $2}') || true
     [[ -n ${IDENTITY:-} ]] || die "no certificate matching \"$SIGN_IDENTITY\" in the keychain.
 Make a Developer ID Application certificate at https://developer.apple.com/account/resources/certificates
@@ -208,29 +221,29 @@ KEY=(--account "$SPARKLE_ACCOUNT")
 
 if [[ -n $GITHUB_REPO ]]; then
     say "Publishing the GitHub release v$VERSION"
-    git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null || git tag "v$VERSION"
-    git push -q origin "v$VERSION"
     NOTES=(--notes "")
     [[ ! -f release-notes/$VERSION.md ]] || NOTES=(--notes-file "release-notes/$VERSION.md")
-    gh release create "v$VERSION" "$DMG" --repo "$GITHUB_REPO" --verify-tag --title "$APP_NAME $VERSION" "${NOTES[@]}"
-fi
-# Every version with its DMG on a GitHub release downloads from there; the rest from SITE_URL.
-# generate_appcast writes SITE_URL into every entry, so this is redone each time.
-if [[ -n $GITHUB_REPO ]]; then
+    # The new asset URL is known before publication. Keep the prior release
+    # current until GitHub has both this version's DMG and its complete feed.
     for dmg in updates/$APP_NAME-*.dmg; do
         name=$(basename "$dmg"); v=${name#"$APP_NAME-"}; v=${v%.dmg}
-        gh release view "v$v" --repo "$GITHUB_REPO" --json assets -q '.assets[].name' 2>/dev/null | grep -qxF "$name" || continue
+        if [[ $v != "$VERSION" ]]; then
+            gh release view "v$v" --repo "$GITHUB_REPO" --json assets -q '.assets[].name' 2>/dev/null | grep -qxF "$name" || continue
+        fi
         sed -i '' "s#url=\"$SITE_URL/$name\"#url=\"https://github.com/$GITHUB_REPO/releases/download/v$v/$name\"#" updates/appcast.xml
     done
-    # The feed is an asset of each release; /releases/latest/download/ serves the newest one's.
-    gh release upload "v$VERSION" updates/appcast.xml --repo "$GITHUB_REPO" --clobber
+    grep -qF "url=\"https://github.com/$GITHUB_REPO/releases/download/v$VERSION/$APP_NAME-$VERSION.dmg\"" updates/appcast.xml ||
+        die "the new version is missing its GitHub download URL"
+    git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null || git tag "v$VERSION"
+    git push -q origin "v$VERSION"
+    gh release create "v$VERSION" "$DMG" updates/appcast.xml --repo "$GITHUB_REPO" --verify-tag --title "$APP_NAME $VERSION" "${NOTES[@]}"
 fi
 
 say "Done: $APP_NAME $VERSION ($BUILD)"
 if [[ -n $GITHUB_REPO ]]; then
     cat <<NOTE
 Published https://github.com/$GITHUB_REPO/releases/tag/v$VERSION, with the DMG and appcast.xml.
-The feed ($FEED_URL) is live now: every Barback offers the update.
+New builds check $FEED_URL. Allow a few minutes for caches to refresh.
 NOTE
 else
     cat <<NOTE

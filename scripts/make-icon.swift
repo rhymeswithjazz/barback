@@ -1,24 +1,31 @@
-// Turns Resources/AppIcon.svg into Resources/AppIcon.icns.
+// Packages the full illustration and the small Finder glyph into AppIcon.icns.
 //
 //   swift scripts/make-icon.swift
 //
-// Run it from the repository's root after changing the SVG.
+// Run it from the repository's root after changing either size of the artwork.
 import AppKit
 
 let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
-let source = root.appendingPathComponent("Resources/AppIcon.svg")
 let output = root.appendingPathComponent("Resources/AppIcon.icns")
 
-guard let image = NSImage(contentsOf: source), image.isValid else {
-    FileHandle.standardError.write(Data("make-icon: can't read \(source.path)\n".utf8))
-    exit(1)
+func artwork(_ filename: String) -> NSImage {
+    let source = root.appendingPathComponent("Resources/\(filename)")
+    guard let image = NSImage(contentsOf: source), image.isValid else {
+        FileHandle.standardError.write(Data("make-icon: can't read \(source.path)\n".utf8))
+        exit(1)
+    }
+    return image
 }
+
+let full = artwork("AppIcon.png")
+let small = artwork("AppIcon-small.svg")
 
 let iconset = FileManager.default.temporaryDirectory.appendingPathComponent("Barback-\(UUID().uuidString).iconset")
 try FileManager.default.createDirectory(at: iconset, withIntermediateDirectories: true)
 defer { try? FileManager.default.removeItem(at: iconset) }
 
 func write(pixels: Int, name: String) throws {
+    let image = pixels <= 32 ? small : full
     guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels, bitsPerSample: 8,
                                      samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
                                      bytesPerRow: 0, bitsPerPixel: 32),
