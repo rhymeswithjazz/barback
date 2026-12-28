@@ -41,6 +41,15 @@ fi
 say() { printf '\n==> %s\n' "$*"; }
 die() { printf 'release: %s\n' "$*" >&2; exit 1; }
 
+# While the screen is locked, macOS withholds the notary login, and notarytool says there is
+# no such keychain item.
+screen_locked() { [[ $(ioreg -n Root -d1) == *'"IOConsoleLocked" = Yes'* ]]; }
+wait_for_unlock() {
+    screen_locked || return 0
+    say "The screen is locked, so the notary login can't be read. Unlock this Mac to continue"
+    while screen_locked; do sleep 2; done
+}
+
 MODE=release
 case "${1:-}" in
     "") ;;
@@ -77,7 +86,9 @@ DMG=dist/$APP_NAME-$VERSION.dmg
 # MARK: Before building, check that a release can be finished
 
 if [[ $MODE == release ]]; then
+    caffeinate -di -w $$ &
     say "Checking what a release needs"
+    wait_for_unlock
     if [[ -n $GITHUB_REPO && $FEED_URL != "$GITHUB_FEED" ]]; then
         say "Checking that the site serves the current GitHub appcast"
         feeds=$(mktemp -d)
@@ -163,8 +174,13 @@ codesign --verify --deep --strict "$APP"
 # Sends a file to Apple and waits for the answer; on a refusal, prints Apple's reasons.
 notarize() {
     local result id status
-    result=$(xcrun notarytool submit "$1" --keychain-profile "$NOTARY_PROFILE" --wait --output-format json) || true
-    id=$(printf '%s' "$result" | plutil -extract id raw -o - - 2>/dev/null || true)
+    while true; do
+        wait_for_unlock
+        result=$(xcrun notarytool submit "$1" --keychain-profile "$NOTARY_PROFILE" --wait --output-format json) || true
+        id=$(printf '%s' "$result" | plutil -extract id raw -o - - 2>/dev/null || true)
+        # It can lock between the check and the login being read.
+        [[ -z $id ]] && screen_locked || break
+    done
     status=$(printf '%s' "$result" | plutil -extract status raw -o - - 2>/dev/null || true)
     if [[ $status != Accepted ]]; then
         printf '%s\n' "$result" >&2
