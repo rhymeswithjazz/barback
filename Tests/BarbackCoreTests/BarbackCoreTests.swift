@@ -318,10 +318,61 @@ final class AccessClientsTests: XCTestCase {
         XCTAssertEqual(change.ours, ["b"])
     }
 
+    func testAppleAppsAreNotHiddenAhead() {
+        XCTAssertEqual(AccessClients.thirdParty(["com.apple.finder", "com.example.app", "com.example.app"]), ["com.example.app"])
+    }
+
     func testOursAreHiddenAgainAfterMacOSDropsThem() {
         let change = AccessClients.hiding(["new"], hidden: [], ours: ["ours"])
         XCTAssertEqual(change.hide, ["new", "ours"])
         XCTAssertEqual(change.ours, ["new", "ours"])
+    }
+}
+
+final class AccessIconTests: XCTestCase {
+    private func scene(_ id: String, variant: String = "", agent: Int = 100) -> String {
+        "2026-12-28 07:41:34.291 Df MenuBarAgent[\(agent):23d5e] [com.apple.FrontBoard:ProcessWorkspace] [osservice<com.apple.accessibility.AXVisualSupportAgent>:1355] Registered new scene: <FBWorkspaceScene: 0x751323e1c0; com.apple.appkit.status-items:\(id)\(variant)> (fromRemnant = 0)"
+    }
+    private let creating = "2026-12-28 07:41:34.293 Df MenuBarAgent[100:23d5e] [com.apple.menubar:statusItems] Creating status item 41644ADC-35E0-47C9-BB75-62CD7D9511BD, isAllowed: true"
+    private let first = "A6E6702A-E267-4CBF-8424-F8F9FD3A27DF"
+
+    func testOnlyTheItemAfterItsFirstSceneIsTheIcon() {
+        var log = AccessIconLog()
+        XCTAssertNil(log.event(in: creating))
+        XCTAssertNil(log.event(in: scene(first, variant: "-Variant[Presentation]")))
+        XCTAssertEqual(log.event(in: creating), .created)
+        XCTAssertNil(log.event(in: scene(first)))
+        XCTAssertNil(log.event(in: scene(first, variant: "-Variant[ActiveSnapshot-114-1]")))
+        XCTAssertNil(log.event(in: creating), "another app's item")
+    }
+
+    func testARestartedMenuBarAgentMakesTheItemAgain() {
+        var log = AccessIconLog()
+        _ = log.event(in: scene(first))
+        XCTAssertEqual(log.event(in: creating), .created)
+        _ = log.event(in: scene(first, agent: 200))
+        XCTAssertEqual(log.event(in: creating), .created)
+    }
+
+    func testHeaderIsNotAnEventOfItsPredicate() {
+        var log = AccessIconLog()
+        XCTAssertEqual(log.event(in: "Filtering the log data using \"\(AccessIconLog.predicate)\""), .attached)
+        XCTAssertNil(log.event(in: creating))
+    }
+
+    func testAWaitingSwitchGoesOffAtOnce() {
+        var catcher = AccessIconCatcher()
+        XCTAssertEqual(catcher.action(for: .removed, isOn: false), .switchOnSoon)
+        XCTAssertNil(catcher.action(for: .listChanged, isOn: true))
+        XCTAssertEqual(catcher.action(for: .created, isOn: true), .switchOff)
+        XCTAssertNil(catcher.action(for: .listChanged, isOn: false))
+    }
+
+    func testASwitchThatWasOffGoesOnUntilMenuBarAgentSawIt() {
+        var catcher = AccessIconCatcher()
+        XCTAssertEqual(catcher.action(for: .created, isOn: false), .switchOn)
+        XCTAssertEqual(catcher.action(for: .listChanged, isOn: true), .switchOff)
+        XCTAssertNil(catcher.action(for: .listChanged, isOn: false))
     }
 }
 

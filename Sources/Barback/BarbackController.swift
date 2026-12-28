@@ -91,6 +91,10 @@ final class BarbackController {
     private var lastAgentRestart: Date?
     private let layoutObserver = MenuBarLayoutObserver()
     private let accessPanel = AccessPanel()
+    private let accessIconWatcher = AccessIconWatcher()
+    private var accessIconCatcher = AccessIconCatcher()
+    private var accessIconCaughtAt = Date.distantPast
+    private var accessIconArming: DispatchWorkItem?
     private var isRemovingAccessIcon = false
     /// Tries to remove the access panel's menu bar item since it was last seen gone.
     private var accessIconTries = 0
@@ -151,6 +155,7 @@ final class BarbackController {
             guard let self, self.isOpen else { return }
             self.startIdleTimer()
         }
+        accessIconWatcher.onEvent = { [weak self] in self?.accessIconChanged($0) }
         settings.onHidesAccessPanelChange = { [weak self] in self?.applyAccessPanel() }
         HotkeyCenter.shared.onPress = { [weak self] in self?.toggle() }
         HotkeyCenter.shared.set(settings.hotkey)
@@ -167,6 +172,7 @@ final class BarbackController {
         fileAccessObserver = NotificationCenter.default.addObserver(forName: .protectedFileGranted, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.hideStoredItems()
+                self?.applyAccessPanel()
                 self?.scheduleDotCheck()
             }
         }
@@ -479,21 +485,76 @@ final class BarbackController {
     // MARK: - The app access panel
 
     private func applyAccessPanel() {
-        guard settings.hidesAccessPanel else { return showAccessPanel() }
-        accessPanel.start()
+        guard settings.hidesAccessPanel, FileAccess.hasAccess(.accessPanel) else { return showAccessPanel() }
         accessIconTries = 0
+        // Hiding the panel makes macOS add its icon, so the log is followed first.
+        accessIconWatcher.start()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.hideAccessPanel() }
+    }
+
+    private func hideAccessPanel() {
+        guard settings.hidesAccessPanel, !accessPanel.isActive else { return }
+        accessPanel.start()
         scheduleDotCheck()
     }
 
     private func showAccessPanel() {
+        accessIconWatcher.stop()
+        accessIconArming?.cancel()
         accessPanel.stop()
         guard UserDefaults.standard.bool(forKey: Self.accessIconOffKey) else { return }
         UserDefaults.standard.removeObject(forKey: Self.accessIconOffKey)
         if !store.contains(AccessPanel.iconBundleID) { MenuBarSwitches.set(true, for: [AccessPanel.iconBundleID]) }
     }
 
+    /// Whether Barback keeps macOS's icon away itself, rather than as an item in the drawer.
+    private var hidesAccessIcon: Bool {
+        settings.hidesAccessPanel && !store.contains(AccessPanel.iconBundleID)
+    }
+
+    private func accessIconChanged(_ event: AccessIconLog.Event) {
+        guard hidesAccessIcon else { return }
+        if event == .attached {
+            let caughtBefore = accessIconCaughtAt
+            Task { [weak self] in
+                let exists = await Task.detached { MenuBarItems.appExtra(of: AccessPanel.iconBundleID) != nil }.value
+                guard let self, self.hidesAccessIcon else { return }
+                if !exists, self.accessIconCaughtAt == caughtBefore { self.armAccessIcon() }
+                self.hideAccessPanel()
+            }
+            return
+        }
+        let isOn = MenuBarSwitches.isOn(AccessPanel.iconBundleID) ?? false
+        guard let action = accessIconCatcher.action(for: event, isOn: isOn) else { return }
+        accessIconArming?.cancel()
+        switch action {
+        case .switchOff:
+            accessIconCaughtAt = Date()
+            switchOffAccessIcon()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.scheduleDotCheck() }
+        case .switchOn:
+            accessIconCaughtAt = Date()
+            armAccessIcon()
+        case .switchOnSoon:
+            let work = DispatchWorkItem { [weak self] in self?.armAccessIcon() }
+            accessIconArming = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
+        }
+    }
+
+    private func armAccessIcon() {
+        MenuBarSwitches.listSwitchedOff(AccessPanel.iconBundleID)
+        MenuBarSwitches.set(true, for: [AccessPanel.iconBundleID])
+    }
+
+    private func switchOffAccessIcon() {
+        MenuBarSwitches.set(false, for: [AccessPanel.iconBundleID])
+        UserDefaults.standard.set(true, forKey: Self.accessIconOffKey)
+    }
+
     /// Removes the menu bar item macOS shows in place of the panel. It can be drawn with its
     /// switch already off; MenuBarAgent then takes it away only when it sees the switch go off.
+    /// This is for an item `accessIconChanged` missed.
     private func removeAccessIcon() {
         let icon: Set<String> = [AccessPanel.iconBundleID]
         guard !isRemovingAccessIcon, accessIconTries < 3 else { return }
@@ -562,8 +623,9 @@ final class BarbackController {
             //   is switched off again.
             var lost: Set<String> = []
             let accessIcon = AccessPanel.iconBundleID
-            let hidesAccessIcon = self.accessPanel.isActive && !self.store.contains(accessIcon)
-            if hidesAccessIcon {
+            let hidesAccessIcon = self.accessPanel.isActive && self.hidesAccessIcon
+            // An item just caught is still listed for a moment; switching it on would show it.
+            if hidesAccessIcon, Date().timeIntervalSince(self.accessIconCaughtAt) > 1.5 {
                 if items.contains(where: { $0.bundleID == accessIcon }) {
                     self.removeAccessIcon()
                 } else if !items.isEmpty, !self.isRemovingAccessIcon {

@@ -16,6 +16,11 @@ public enum AccessClients {
         })
     }
 
+    /// The apps to hide before they use Accessibility. macOS's own rarely do.
+    public static func thirdParty(_ bundleIDs: [String]) -> Set<String> {
+        Set(bundleIDs.filter { !$0.hasPrefix("com.apple.") })
+    }
+
     /// What to hide now, and what to put back later: an app that was hidden before Barback
     /// stays hidden when Barback stops.
     public static func hiding(

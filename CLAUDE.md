@@ -37,6 +37,7 @@ Two targets:
   - `MenuBarLayoutObserver`: watches `MenuBarAgent`'s `AXLayoutChanged` and re-attaches when the process restarts.
   - `FileAccess`: Open-panel grants + security-scoped bookmarks for the two protected group-container plists (`FileAccess.restore()` must run before anything reads them).
   - `AccessPanel`: opt-in, hides macOS 27.3's app access panel through a private setter in `libAccessibility`; the controller switches off the menu bar item macOS shows instead.
+  - `AccessIconWatcher`: follows `log stream` for that item, so the controller can switch it off before it is drawn. Parsing and decisions are `AccessIconLog` and `AccessIconCatcher` in the core.
   - `BarbackStore`: persisted state of which apps are in the drawer vs hidden left of the icon.
   - UI: `DrawerPanel` (also `DropPanel`, `InsertionMarker`), `NoticePanel`, `SettingsWindow`, `WelcomeWindow`, `StatusIcon`, `HotkeyCenter` (Carbon hot key), `Updater` (Sparkle).
 
